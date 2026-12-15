@@ -1,5 +1,7 @@
 # Herdr Agent Status Indicator
 
+> **Using the new Herdr (Herdr App + herdr-core)?** This plugin is for the terminal Herdr 0.9.x. Its successor for Herdr App is [herdr-mod-status-indicator](https://github.com/jermen/herdr-mod-status-indicator): each agent's model icon, quota, context and prompt-cache gauges in the app's Agents list, and model icons in the tabs.
+
 Two rows for every agent in the Herdr sidebar, using Radar's icon font and state
 colours. Python 3.11+, Linux/macOS, Herdr 0.9.1+. No pip/npm dependencies, model
 calls, agent hooks or transcript reads.
