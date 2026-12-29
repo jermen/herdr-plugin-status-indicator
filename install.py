@@ -43,6 +43,8 @@ def sidebar(extensions=None):
 
         before = [[{ token = "$x_head", bold = true }]]   # rows above ours
         line1 = [{ token = "$x_badge", fg = "#c04a4a" }]  # tokens appended to our first row
+        line2 = [{ token = "$x_cost", dim = true }]        # tokens appended to our second row
+        replace = { si_usage = "$x_usage" }                # one of our tokens, swapped for yours
         after = [["$x_note"]]                              # rows below ours
 
     Files apply in name order. Reinstalling picks up added, changed or removed files.
@@ -53,27 +55,50 @@ def sidebar(extensions=None):
         return block
     match = re.search(r"(?ms)^rows = \[\n(.*?)\n\]\n", block)
     first, rest = match.group(1).split("\n", 1)
-    before, line1, after = [], [], []
+    before, line1, line2, after, swaps = [], [], [], [], {}
     for path in files:
         try:
             ext = tomllib.loads(path.read_text())
-            rows_before, tokens, rows_after = ext.get("before", []), ext.get("line1", []), ext.get("after", [])
-            if not all(isinstance(v, list) for v in (rows_before, tokens, rows_after)) \
+            rows_before, rows_after = ext.get("before", []), ext.get("after", [])
+            tokens, second = ext.get("line1", []), ext.get("line2", [])
+            if not all(isinstance(v, list) for v in (rows_before, tokens, second, rows_after)) \
                     or not all(isinstance(r, list) for r in rows_before + rows_after):
-                raise ValueError("before/after are lists of rows, line1 a list of tokens")
+                raise ValueError("before/after are lists of rows, line1 and line2 lists of tokens")
+            swap = ext.get("replace", {})
+            if not isinstance(swap, dict):
+                raise ValueError("replace maps our token names to tokens")
+            for name in swap:
+                if name in swaps:
+                    raise ValueError(f"{name} is already replaced by another extension")
+                if not re.search(TOKEN_SLOT.format(re.escape(name)), match.group(1)):
+                    raise ValueError(f"{name} is not one of our row tokens")
         except (OSError, ValueError) as error:
             raise ValueError(f"sidebar extension {path}: {error}") from None
+        swaps.update({name: toml_value(token) for name, token in swap.items()})
         before += [toml_value(r) for r in rows_before]
         line1 += [toml_value(t) for t in tokens]
+        line2 += [toml_value(t) for t in second]
         after += [toml_value(r) for r in rows_after]
+    for name, token in swaps.items():
+        # The extension's token takes the slot, so it shows where ours would and ours doesn't.
+        first = re.sub(TOKEN_SLOT.format(re.escape(name)), lambda _: token, first)
+        rest = re.sub(TOKEN_SLOT.format(re.escape(name)), lambda _: token, rest)
     if line1:
         first = first.rstrip().rstrip(",")
         first = first[:-1].rstrip() + ", " + ", ".join(line1) + "],"
+    if line2:
+        # Our second row is the last one, spread over several lines: close it after the tokens.
+        rest = rest.rstrip().rstrip(",")
+        rest = rest[:-1].rstrip() + ",\n    " + ", ".join(line2) + "\n  ]"
     rows = ["  " + r + "," for r in before] + [first, rest.rstrip().rstrip(",") + ("," if after else "")]
     rows += ["  " + r + "," for r in after[:-1]] + (["  " + after[-1]] if after else [])
     names = ", ".join(path.name for path in files)
     return (block[:match.start()] + f"# extensions: {names}\nrows = [\n" + "\n".join(rows) + "\n]\n"
             + block[match.end():])
+
+
+# One token in a row: "$name" or a styled { token = "$name", ... }.
+TOKEN_SLOT = r'"\${0}"|\{{ token = "\${0}"[^}}]*\}}'
 
 
 def toml_value(value):

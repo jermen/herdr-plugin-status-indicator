@@ -214,10 +214,14 @@ and reruns `install.py --client --apply`:
 # sidebar.d/example.toml
 before = [[{ token = "$ex_head", bold = true }]]    # rows above the two rows
 line1 = [{ token = "$ex_badge", fg = "#c04a4a" }]   # tokens appended to the first row
+line2 = [{ token = "$ex_cost", dim = true }]        # tokens appended to the second (usage) row
+replace = { si_usage = "$ex_usage" }                 # a token of ours, swapped for the extension's
 after = [["$ex_note"]]                               # rows below
 ```
 
-Files apply in name order, and the block lists them in an `# extensions:` comment. Every install
+`replace` puts the extension's token in the slot of one of ours (by name, without `$`), so it shows
+in that place and ours doesn't; the extension can pass our value through when it has nothing
+of its own to show. Two extensions can't replace the same token. Files apply in name order, and the block lists them in an `# extensions:` comment. Every install
 (this plugin's or the other plugin's) rebuilds the block from the files present, so updating
 either plugin keeps both. Removing a file and reinstalling takes its rows out.
 
