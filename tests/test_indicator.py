@@ -507,8 +507,38 @@ class InstallTests(unittest.TestCase):
             (folder / "b.toml").unlink()
             self.assertEqual(install.candidate(once, extensions=folder), install.candidate('[ui]\nsidebar_width = 55\n'))
 
+    def test_sidebar_extension_appends_tokens_to_the_second_row(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "a.toml").write_text('line2 = [{ token = "$a_cost", dim = true }]\n')
+            (folder / "b.toml").write_text('line1 = ["$b_badge"]\nline2 = ["$b_more"]\n')
+            base = tomllib.loads(install.sidebar())["ui"]["sidebar"]["agents"]["rows"]
+            rows = tomllib.loads(install.sidebar(folder))["ui"]["sidebar"]["agents"]["rows"]
+            self.assertEqual(len(rows), len(base))
+            self.assertEqual(rows[0], base[0] + ["$b_badge"])
+            self.assertEqual(rows[1], base[1] + [{"token": "$a_cost", "dim": True}, "$b_more"])
+            once = install.candidate('[ui]\nsidebar_width = 55\n', extensions=folder)
+            self.assertEqual(install.candidate(once, extensions=folder), once)
+
+    def test_sidebar_extension_replaces_one_of_our_tokens_in_place(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "a.toml").write_text('replace = { si_usage = { token = "$a_cost", fg = "#7f849c" } }\n'
+                                           'line2 = ["$a_more"]\n')
+            base = tomllib.loads(install.sidebar())["ui"]["sidebar"]["agents"]["rows"]
+            rows = tomllib.loads(install.sidebar(folder))["ui"]["sidebar"]["agents"]["rows"]
+            swapped = [{"token": "$a_cost", "fg": "#7f849c"} if t == "$si_usage" else t for t in base[1]]
+            self.assertEqual(rows[1], swapped + ["$a_more"])
+            self.assertNotIn("$si_usage", rows[1])
+            (folder / "b.toml").write_text('replace = { si_usage = "$b_cost" }\n')
+            with self.assertRaisesRegex(ValueError, "b.toml.*already replaced"):
+                install.sidebar(folder)
+            (folder / "b.toml").write_text('replace = { si_nothing = "$b_cost" }\n')
+            with self.assertRaisesRegex(ValueError, "b.toml.*not one of our"):
+                install.sidebar(folder)
+
     def test_broken_sidebar_extension_is_refused_by_name(self):
-        for text in ("line1 = 3\n", "before = 3\n", "after = \"row\"\n", "before = [3]\n"):
+        for text in ("line1 = 3\n", "line2 = 3\n", "replace = 3\n", "before = 3\n", "after = \"row\"\n", "before = [3]\n"):
             with tempfile.TemporaryDirectory() as directory:
                 (Path(directory) / "x.toml").write_text(text)
                 with self.assertRaisesRegex(ValueError, "x.toml"):
